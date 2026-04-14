@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Profile - Charity Platform</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">💝 Charity Platform</div>
+            <div class="nav-links">
+                <a href="index.html" class="nav-link">Home</a>
+                <span id="authLinks">
+                    <a href="login.html" class="nav-link">Login</a>
+                    <a href="register.html" class="nav-link btn-primary">Register</a>
+                </span>
+                <span id="userLinks" style="display:none;">
+                    <a href="profile.html" class="nav-link active">Hello, <span id="userName"></span></a>
+                    <a href="add_post.html" class="nav-link btn-primary">Create Request</a>
+                    <a href="#" id="logoutBtn" class="nav-link">Logout</a>
+                </span>
+            </div>
+        </div>
+    </nav>
+
+    <section class="container">
+        <div class="profile-header-card">
+            <h2 id="profileTitle">User Profile</h2>
+            <p id="profileSubtitle" class="profile-subtitle">Loading profile...</p>
+            <div class="profile-metrics">
+                <span id="requestCount">0 requests</span>
+                <span id="donationSummary">₹0 raised</span>
+                <span id="donorCount">0 donors</span>
+            </div>
+        </div>
+
+        <div id="profileMessage" class="success-message"></div>
+        <div id="profileError" class="error-message"></div>
+
+        <div class="posts-header profile-posts-header">
+            <h3>Requested Donations</h3>
+        </div>
+
+        <div id="profilePosts" class="posts-grid">
+            <div class="loading">Loading requested donations...</div>
+        </div>
+
+        <div class="posts-header profile-posts-header">
+            <h3>Donors List</h3>
+        </div>
+
+        <div id="donorsList" class="profile-donors-card">
+            <div class="loading">Loading donor details...</div>
+        </div>
+    </section>
+
+    <footer class="footer">
+        <p>&copy; 2026 Charity Platform. Made with ❤️ for those in need.</p>
+    </footer>
+
+    <script>
+        const API_BASE_URL = 'http://127.0.0.1:5000';
+        let currentUser = null;
+        let viewedUserId = null;
+        let isOwnProfile = false;
+        let profilePosts = [];
+        let receivedDonations = [];
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await setupSessionHeader();
+            await initializeProfile();
+        });
+
+        document.getElementById('logoutBtn')?.addEventListener('click', async (e) => {
+            e.preventDefault();
+            try {
+                await fetch(`${API_BASE_URL}/logout`, {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+                window.location.href = 'index.html';
+            } catch (error) {
+                console.error('Logout error:', error);
+            }
+        });
+
+        async function setupSessionHeader() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/check-auth`, {
+                    credentials: 'include'
+                });
+                const data = await response.json();
+
+                if (data.logged_in) {
+                    currentUser = data;
+                    document.getElementById('authLinks').style.display = 'none';
+                    document.getElementById('userLinks').style.display = 'flex';
+                    document.getElementById('userName').textContent = data.name;
+                }
+            } catch (error) {
+                console.error('Auth check error:', error);
+            }
+        }
+
+        async function initializeProfile() {
+            const params = new URLSearchParams(window.location.search);
+            viewedUserId = params.get('user_id');
+
+            if (!viewedUserId && currentUser?.user_id) {
+                viewedUserId = String(currentUser.user_id);
+            }
+
+            if (!viewedUserId) {
+                showError('Please login first to view your profile.');
+                setTimeout(() => {
+                    window.location.href = 'login.html';
+                }, 1200);
+                return;
+            }
+
+            isOwnProfile = Boolean(currentUser && Number(currentUser.user_id) === Number(viewedUserId));
+
+            await Promise.all([
+                loadUserProfile(viewedUserId),
+                loadUserPosts(viewedUserId),
+                loadReceivedDonations(viewedUserId)
+            ]);
+        }
+
+        async function loadUserProfile(userId) {
+            try {
+                const response = await fetch(`${API_BASE_URL}/user/${userId}`);
+                const user = await response.json();
+
+                if (!response.ok) {
+                    showError(user.error || 'Unable to load user profile.');
+                    return;
+                }
+
+                document.getElementById('profileTitle').textContent = `${user.name}'s Profile`;
+                document.getElementById('profileSubtitle').textContent = `${user.problem} • ${user.address}`;
+            } catch (error) {
+                console.error('Profile load error:', error);
+                showError('Unable to load user profile.');
+            }
+        }
+
+        async function loadUserPosts(userId) {
+            try {
+                const response = await fetch(`${API_BASE_URL}/user/${userId}/posts`);
+                const posts = await response.json();
+
+                if (!response.ok) {
+                    showError(posts.error || 'Unable to load requested donations.');
+                    return;
+                }
+
+                profilePosts = posts;
+                renderPosts();
+            } catch (error) {
+                console.error('Posts load error:', error);
+                showError('Unable to load requested donations.');
+            }
+        }
+
+        async function loadReceivedDonations(userId) {
+            try {
+                const response = await fetch(`${API_BASE_URL}/user/${userId}/received-donations`);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    showError(data.error || 'Unable to load donor details.');
+                    return;
+                }
+
+                receivedDonations = data.donations || [];
+                document.getElementById('donorCount').textContent = `${data.donation_count || 0} donors`;
+                renderDonors();
+            } catch (error) {
+                console.error('Received donations load error:', error);
+                showError('Unable to load donor details.');
+            }
+        }
+
+        function renderPosts() {
+            const container = document.getElementById('profilePosts');
+            if (!profilePosts.length) {
+                container.innerHTML = '<p class="no-posts">No donation requests found for this user.</p>';
+                document.getElementById('requestCount').textContent = '0 requests';
+                document.getElementById('donationSummary').textContent = '₹0 raised';
+                return;
+            }
+
+            const totalRaised = profilePosts.reduce((sum, post) => sum + Number(post.total_donations || 0), 0);
+            document.getElementById('requestCount').textContent = `${profilePosts.length} requests`;
+            document.getElementById('donationSummary').textContent = `₹${totalRaised.toFixed(0)} raised`;
+
+            container.innerHTML = profilePosts.map(post => `
+                <div class="post-card profile-post-card">
+                    <div class="post-content">
+                        <h3>${escapeHtml(post.title)}</h3>
+                        <p class="description">${escapeHtml(shortDescription(post.description))}</p>
+                        <div class="post-stats">
+                            <span>💰 ₹${Number(post.total_donations || 0).toFixed(0)} donated</span>
+                            <span>🤝 ${post.donation_count || 0} donors</span>
+                        </div>
+                        <div class="profile-actions">
+                            <button class="btn-donate profile-action-btn" onclick="toggleDetails(${post.id})">Details</button>
+                            <a href="donate.html?post_id=${post.id}" class="btn-donate profile-action-btn">Public View</a>
+                            ${isOwnProfile ? `<button class="btn-donate profile-action-btn" onclick="toggleEdit(${post.id})">Edit</button>` : ''}
+                            ${isOwnProfile ? `<button class="btn-donate profile-action-btn btn-delete" onclick="removePost(${post.id})">Delete</button>` : ''}
+                        </div>
+                        <div id="details-${post.id}" class="profile-details" style="display:none;">
+                            <p><strong>Full Description:</strong> ${escapeHtml(post.description)}</p>
+                            <p><strong>Created:</strong> ${formatDate(post.created_at)}</p>
+                            <div class="profile-image-grid">
+                                <div>
+                                    <p><strong>Request Image:</strong></p>
+                                    ${(post.photo_path || post.profile_pic_path)
+                                        ? `<img src="${API_BASE_URL}/${post.photo_path || post.profile_pic_path}" alt="${escapeHtml(post.title)}" class="profile-preview-image">`
+                                        : '<p>No image uploaded</p>'}
+                                </div>
+                                <div>
+                                    <p><strong>UPI QR:</strong></p>
+                                    ${post.upi_qr_path
+                                        ? `<img src="${API_BASE_URL}/${post.upi_qr_path}" alt="UPI QR" class="profile-preview-image">`
+                                        : '<p>No UPI QR uploaded</p>'}
+                                </div>
+                            </div>
+                        </div>
+                        ${isOwnProfile ? `
+                            <div id="edit-${post.id}" class="profile-edit" style="display:none;">
+                                <label for="title-${post.id}">Title</label>
+                                <input id="title-${post.id}" type="text" value="${escapeHtml(post.title)}" />
+                                <label for="desc-${post.id}">Description</label>
+                                <textarea id="desc-${post.id}" rows="4">${escapeHtml(post.description)}</textarea>
+                                <label for="photo-${post.id}">Change Request Image</label>
+                                <input id="photo-${post.id}" type="file" accept="image/*" />
+                                <small>Optional: JPG, PNG, GIF, WEBP, JFIF</small>
+                                <label for="upi-${post.id}">Change UPI QR Image</label>
+                                <input id="upi-${post.id}" type="file" accept="image/*" />
+                                <small>Optional: JPG, PNG, GIF, WEBP, JFIF</small>
+                                <div class="profile-actions">
+                                    <button class="btn-donate profile-action-btn" onclick="savePost(${post.id})">Save</button>
+                                    <button class="btn-donate profile-action-btn" onclick="toggleEdit(${post.id})">Cancel</button>
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderDonors() {
+            const container = document.getElementById('donorsList');
+
+            if (!receivedDonations.length) {
+                container.innerHTML = '<p class="no-posts">No donations received yet for this user.</p>';
+                return;
+            }
+
+            container.innerHTML = `
+                <div class="profile-donor-row profile-donor-row-head">
+                    <span>Donor Name</span>
+                    <span>Mobile</span>
+                    <span>Amount</span>
+                    <span>For Request</span>
+                    <span>Date</span>
+                </div>
+                ${receivedDonations.map(item => `
+                    <div class="profile-donor-row">
+                        <span>${escapeHtml(item.donor_name)}</span>
+                        <span>${escapeHtml(item.mobile_number)}</span>
+                        <span>₹${Number(item.amount || 0).toFixed(0)}</span>
+                        <span>${escapeHtml(item.post_title)}</span>
+                        <span>${formatDate(item.donation_date)}</span>
+                    </div>
+                `).join('')}
+            `;
+        }
+
+        function shortDescription(text) {
+            if (!text) return '';
+            return text.length > 120 ? `${text.substring(0, 120)}...` : text;
+        }
+
+        function toggleDetails(postId) {
+            const box = document.getElementById(`details-${postId}`);
+            if (box) {
+                box.style.display = box.style.display === 'none' ? 'block' : 'none';
+            }
+        }
+
+        function toggleEdit(postId) {
+            const box = document.getElementById(`edit-${postId}`);
+            if (box) {
+                box.style.display = box.style.display === 'none' ? 'block' : 'none';
+            }
+            clearMessages();
+        }
+
+        async function savePost(postId) {
+            const title = document.getElementById(`title-${postId}`)?.value?.trim();
+            const description = document.getElementById(`desc-${postId}`)?.value?.trim();
+            const photoFile = document.getElementById(`photo-${postId}`)?.files?.[0];
+            const upiFile = document.getElementById(`upi-${postId}`)?.files?.[0];
+
+            if (!title || !description) {
+                showError('Title and description are required.');
+                return;
+            }
+
+            try {
+                const formData = new FormData();
+                formData.append('title', title);
+                formData.append('description', description);
+                if (photoFile) {
+                    formData.append('photo', photoFile);
+                }
+                if (upiFile) {
+                    formData.append('upi_qr', upiFile);
+                }
+
+                const response = await fetch(`${API_BASE_URL}/posts/${postId}`, {
+                    method: 'PUT',
+                    credentials: 'include',
+                    body: formData
+                });
+
+                const data = await response.json();
+                if (!response.ok) {
+                    showError(data.error || 'Unable to update post.');
+                    return;
+                }
+
+                showMessage('Post updated successfully.');
+                await loadUserPosts(viewedUserId);
+            } catch (error) {
+                console.error('Update error:', error);
+                showError('Unable to update post.');
+            }
+        }
+
+        async function removePost(postId) {
+            const confirmed = window.confirm('Are you sure you want to delete this donation request? This cannot be undone.');
+            if (!confirmed) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/posts/${postId}`, {
+                    method: 'DELETE',
+                    credentials: 'include'
+                });
+
+                const data = await response.json();
+                if (!response.ok) {
+                    showError(data.error || 'Unable to delete post.');
+                    return;
+                }
+
+                showMessage('Post deleted successfully.');
+                await loadUserPosts(viewedUserId);
+                await loadReceivedDonations(viewedUserId);
+            } catch (error) {
+                console.error('Delete error:', error);
+                showError('Unable to delete post.');
+            }
+        }
+
+        function formatDate(value) {
+            if (!value) return '-';
+            const date = new Date(value);
+            return isNaN(date.getTime()) ? value : date.toLocaleString();
+        }
+
+        function showError(message) {
+            const errorBox = document.getElementById('profileError');
+            const okBox = document.getElementById('profileMessage');
+            okBox.textContent = '';
+            errorBox.textContent = `✗ ${message}`;
+        }
+
+        function showMessage(message) {
+            const errorBox = document.getElementById('profileError');
+            const okBox = document.getElementById('profileMessage');
+            errorBox.textContent = '';
+            okBox.textContent = `✓ ${message}`;
+        }
+
+        function clearMessages() {
+            document.getElementById('profileError').textContent = '';
+            document.getElementById('profileMessage').textContent = '';
+        }
+
+        function escapeHtml(value) {
+            return String(value || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+    </script>
+</body>
+</html>

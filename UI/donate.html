@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Make a Donation - Charity Platform</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Navigation Bar -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">💝 Charity Platform</div>
+            <div class="nav-links">
+                <a href="index.html" class="nav-link">Home</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Donation Page Section -->
+    <section class="container">
+        <div class="donation-page">
+            <!-- Post Details -->
+            <div class="post-details" id="postDetails">
+                <div class="loading">Loading post details...</div>
+            </div>
+
+            <!-- Donation Form -->
+            <div class="form-box">
+                <h2>💳 Make a Donation</h2>
+                <form id="donateForm">
+                    <div class="form-group">
+                        <label for="donor_name">Your Name *</label>
+                        <input type="text" id="donor_name" name="donor_name" required placeholder="Your full name">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="mobile_number">Mobile Number *</label>
+                        <input type="tel" id="mobile_number" name="mobile_number" required placeholder="10-digit mobile number">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="amount">Donation Amount (₹) *</label>
+                        <input type="number" id="amount" name="amount" required placeholder="Enter amount" min="1" step="1">
+                    </div>
+
+                    <button type="submit" class="btn-submit">Donate Now</button>
+
+                    <div id="errorMessage" class="error-message"></div>
+                    <div id="successMessage" class="success-message"></div>
+                </form>
+
+                <p class="form-footer">
+                    <a href="index.html">← Back to Home</a>
+                </p>
+            </div>
+
+            <!-- Recent Donations -->
+            <div class="donations-list">
+                <h3>🤝 Recent Donors</h3>
+                <div id="donationsList" class="donations-container">
+                    <p>Loading donations...</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>&copy; 2026 Charity Platform. Made with ❤️ for those in need.</p>
+    </footer>
+
+    <script>
+        let postId = null;
+
+        // Get post_id from URL
+        document.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            postId = urlParams.get('post_id');
+
+            if (!postId) {
+                document.getElementById('postDetails').innerHTML = '<p class="error">Post not found</p>';
+                return;
+            }
+
+            loadPostDetails();
+            loadDonations();
+        });
+
+        async function loadPostDetails() {
+            try {
+                const response = await fetch(`http://127.0.0.1:5000/posts/${postId}`);
+                const post = await response.json();
+
+                if (response.ok) {
+                    const displayImage = post.photo_path || post.profile_pic_path;
+                    const donorsCount = typeof post.donation_count === 'number'
+                        ? post.donation_count
+                        : (Array.isArray(post.donations) ? post.donations.length : 0);
+                    document.getElementById('postDetails').innerHTML = `
+                        <div class="donation-post">
+                            <div class="post-image">
+                                ${displayImage ? `<img src="http://127.0.0.1:5000/${displayImage}" alt="${post.title}">` : '<div class="no-image">📸 No image</div>'}
+                            </div>
+                            <div class="post-info">
+                                <h2>${post.title}</h2>
+                                <p class="beneficiary">👤 Beneficiary: <strong>${post.name}</strong></p>
+                                <p class="description">${post.description}</p>
+                                <div class="donation-progress">
+                                    <p><strong>💰 Total Donations: ₹${post.total_donations || 0}</strong></p>
+                                    <p>🤝 Number of Donors: ${donorsCount}</p>
+                                </div>
+                                ${post.upi_qr_path ? `
+                                    <div class="upi-section">
+                                        <h4>UPI Payment QR Code:</h4>
+                                        <img src="http://127.0.0.1:5000/${post.upi_qr_path}" alt="UPI QR" class="qr-code">
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    document.getElementById('postDetails').innerHTML = '<p class="error">Post not found</p>';
+                }
+            } catch (error) {
+                console.error('Error loading post:', error);
+                document.getElementById('postDetails').innerHTML = '<p class="error">Failed to load post details</p>';
+            }
+        }
+
+        async function loadDonations() {
+            try {
+                const response = await fetch(`http://127.0.0.1:5000/post/${postId}/donations`);
+                const data = await response.json();
+
+                if (response.ok && data.donations && data.donations.length > 0) {
+                    const donationsList = document.getElementById('donationsList');
+                    donationsList.innerHTML = data.donations.map(donation => `
+                        <div class="donation-item">
+                            <span class="donor-name">${donation.donor_name}</span>
+                            <span class="donation-amount">₹${donation.amount}</span>
+                        </div>
+                    `).join('');
+                } else {
+                    document.getElementById('donationsList').innerHTML = '<p>No donations yet. Be the first to donate!</p>';
+                }
+            } catch (error) {
+                console.error('Error loading donations:', error);
+                document.getElementById('donationsList').innerHTML = '<p>Error loading donations</p>';
+            }
+        }
+
+        // Handle donation form submission
+        document.getElementById('donateForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const donor_name = document.getElementById('donor_name').value;
+            const mobile_number = document.getElementById('mobile_number').value;
+            const amount = document.getElementById('amount').value;
+
+            const errorDiv = document.getElementById('errorMessage');
+            const successDiv = document.getElementById('successMessage');
+
+            // Clear previous messages
+            errorDiv.textContent = '';
+            successDiv.textContent = '';
+
+            // Validate mobile number
+            if (!/^\d{10}$/.test(mobile_number)) {
+                errorDiv.textContent = '✗ Please enter a valid 10-digit mobile number';
+                return;
+            }
+
+            // Validate amount
+            if (amount <= 0) {
+                errorDiv.textContent = '✗ Donation amount must be greater than 0';
+                return;
+            }
+
+            try {
+                const response = await fetch('http://127.0.0.1:5000/donate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        post_id: parseInt(postId),
+                        donor_name: donor_name,
+                        mobile_number: mobile_number,
+                        amount: parseFloat(amount)
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    successDiv.textContent = '✓ Donation recorded successfully! Thank you for helping.';
+                    document.getElementById('donateForm').reset();
+
+                    // Reload donations and post details
+                    setTimeout(() => {
+                        loadPostDetails();
+                        loadDonations();
+                    }, 1500);
+                } else {
+                    errorDiv.textContent = '✗ ' + (data.error || 'Failed to record donation. Please try again.');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                errorDiv.textContent = '✗ Connection error. Please check if server is running.';
+            }
+        });
+    </script>
+</body>
+</html>

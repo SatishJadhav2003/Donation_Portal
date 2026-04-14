@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Charity Platform - Help Those in Need</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Navigation Bar -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">💝 Charity Platform</div>
+            <div class="nav-links">
+                <a href="index.html" class="nav-link active">Home</a>
+                <span id="authLinks">
+                    <a href="login.html" class="nav-link">Login</a>
+                    <a href="register.html" class="nav-link btn-primary">Register</a>
+                </span>
+                <span id="userLinks" style="display:none;">
+                    <a href="profile.html" class="nav-link" id="userProfileLink">Hello, <span id="userName"></span></a>
+                    <a href="add_post.html" class="nav-link btn-primary">Create Request</a>
+                    <a href="#" id="logoutBtn" class="nav-link">Logout</a>
+                </span>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="hero">
+        <div class="hero-content">
+            <h1>Help Someone in Need</h1>
+            <p>Every donation makes a difference. Make a contribution today.</p>
+        </div>
+    </section>
+
+    <!-- Donation Cards Section -->
+    <section class="container">
+        <div class="posts-header">
+            <h2>📋 Donation Requests</h2>
+            <input type="text" id="searchInput" class="search-box" placeholder="Search donations...">
+        </div>
+
+        <div id="postsContainer" class="posts-grid">
+            <div class="loading">Loading donation requests...</div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>&copy; 2026 Charity Platform. Made with ❤️ for those in need.</p>
+    </footer>
+
+    <script src="js/script.js"></script>
+    <script>
+        // Load posts when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            loadPosts();
+            checkAuthStatus();
+        });
+
+        // Logout functionality
+        document.getElementById('logoutBtn')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            logoutUser();
+        });
+
+        // Search functionality
+        document.getElementById('searchInput')?.addEventListener('keyup', (e) => {
+            filterPosts(e.target.value);
+        });
+
+        let allPosts = [];
+
+        async function loadPosts() {
+            try {
+                const response = await fetch('http://127.0.0.1:5000/posts');
+                const posts = await response.json();
+
+                allPosts = posts;
+                displayPosts(posts);
+            } catch (error) {
+                console.error('Error loading posts:', error);
+                document.getElementById('postsContainer').innerHTML = '<p class="error">Failed to load posts. Please try again.</p>';
+            }
+        }
+
+        function displayPosts(posts) {
+            const container = document.getElementById('postsContainer');
+
+            if (posts.length === 0) {
+                container.innerHTML = '<p class="no-posts">No donation requests found.</p>';
+                return;
+            }
+
+            container.innerHTML = posts.map(post => {
+                const displayImage = post.photo_path || post.profile_pic_path;
+                return `
+                <div class="post-card">
+                    <div class="post-image">
+                        ${displayImage ? `<img src="http://127.0.0.1:5000/${displayImage}" alt="${post.title}">` : '<div class="no-image">📸 No image</div>'}
+                    </div>
+                    <div class="post-content">
+                        <h3>${post.title}</h3>
+                        <p class="beneficiary">👤 <a href="profile.html?user_id=${post.user_id}">${post.name}</a></p>
+                        <p class="description">${post.description.substring(0, 100)}...</p>
+                        <div class="post-stats">
+                            <span>💰 ${post.total_donations || 0} donated</span>
+                            <span>🤝 ${post.donation_count || 0} donors</span>
+                        </div>
+                        <a href="donate.html?post_id=${post.id}" class="btn-donate">Donate Now</a>
+                    </div>
+                </div>
+            `;
+            }).join('');
+        }
+
+        function filterPosts(searchTerm) {
+            const filtered = allPosts.filter(post =>
+                post.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                post.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                post.name.toLowerCase().includes(searchTerm.toLowerCase())
+            );
+            displayPosts(filtered);
+        }
+
+        async function checkAuthStatus() {
+            try {
+                const response = await fetch('http://127.0.0.1:5000/check-auth', {
+                    credentials: 'include'
+                });
+                const data = await response.json();
+
+                if (data.logged_in) {
+                    document.getElementById('authLinks').style.display = 'none';
+                    document.getElementById('userLinks').style.display = 'flex';
+                    document.getElementById('userName').textContent = data.name;
+                }
+            } catch (error) {
+                console.error('Error checking auth:', error);
+            }
+        }
+
+        async function logoutUser() {
+            try {
+                await fetch('http://127.0.0.1:5000/logout', {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+                window.location.href = 'index.html';
+            } catch (error) {
+                console.error('Error logging out:', error);
+            }
+        }
+    </script>
+</body>
+</html>
